@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="Vector Vanguard — a cyberpunk tower defense engineered with Data-Oriented Design." />
+  <title>Vector Vanguard</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 29 9v14L16 30 3 23V9Z' fill='%23070b14' stroke='%2300f0ff' stroke-width='2'/%3E%3Cpath d='M10 10l6 12 6-12' fill='none' stroke='%23ff2fd6' stroke-width='2.5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas" aria-label="Vector Vanguard battlefield"></canvas>
+    <div id="scanlines" aria-hidden="true"></div>
+
+    <div id="hud">
+      <!-- ═══════════ TOP STATS BAR ═══════════ -->
+      <header id="top-bar" class="glass">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="22" height="22"><path d="M16 2 29 9v14L16 30 3 23V9Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 10l6 12 6-12" fill="none" stroke="var(--magenta)" stroke-width="2.5"/></svg>
+          </span>
+          <span class="brand-name">VECTOR<em>VANGUARD</em></span>
+        </div>
+        <div class="stat-chips">
+          <div class="chip chip-health" id="chip-health" title="Base integrity">
+            <span class="chip-icon" aria-hidden="true">&#9829;</span>
+            <span class="chip-body"><span class="chip-label">HULL</span><span class="chip-value" id="val-health">20</span></span>
+          </div>
+          <div class="chip chip-gold" id="chip-gold" title="Credits">
+            <span class="chip-icon" aria-hidden="true">&#9670;</span>
+            <span class="chip-body"><span class="chip-label">CREDITS</span><span class="chip-value" id="val-gold">250</span></span>
+          </div>
+          <div class="chip chip-score" id="chip-score" title="Score">
+            <span class="chip-icon" aria-hidden="true">&#10022;</span>
+            <span class="chip-body"><span class="chip-label">SCORE</span><span class="chip-value" id="val-score">0</span></span>
+          </div>
+          <div class="chip chip-wave" id="chip-wave" title="Wave progress">
+            <span class="chip-icon" aria-hidden="true">&#9646;</span>
+            <span class="chip-body"><span class="chip-label">WAVE</span><span class="chip-value" id="val-wave">00<span class="chip-sub">/50</span></span></span>
+          </div>
+          <div class="chip chip-hostiles" id="chip-hostiles" title="Active hostiles">
+            <span class="chip-icon" aria-hidden="true">&#9656;</span>
+            <span class="chip-body"><span class="chip-label">HOSTILES</span><span class="chip-value" id="val-hostiles">0</span></span>
+          </div>
+          <div class="chip chip-fps" id="chip-fps" title="Frames per second">
+            <span class="chip-icon" aria-hidden="true">&#9678;</span>
+            <span class="chip-body"><span class="chip-label">FPS</span><span class="chip-value" id="val-fps">60</span></span>
+          </div>
+        </div>
+      </header>
+
+      <!-- ═══════════ WAVE BANNER ═══════════ -->
+      <div id="wave-banner" class="banner" aria-live="polite" hidden>
+        <span class="banner-line" id="banner-title">WAVE 01</span>
+        <span class="banner-sub" id="banner-sub">INCOMING</span>
+      </div>
+
+      <!-- ═══════════ WAVE CONTROLS ═══════════ -->
+      <div id="wave-controls" class="glass">
+        <button class="ctl-btn" id="btn-pause" title="Pause / resume (Space)" aria-label="Pause">
+          <span class="ctl-glyph" id="pause-glyph">&#10074;&#10074;</span>
+        </button>
+        <div class="speed-seg" role="group" aria-label="Game speed">
+          <button class="speed-btn" id="btn-speed-1" data-speed="1" title="Normal speed">1&times;</button>
+          <button class="speed-btn" id="btn-speed-2" data-speed="2" title="Double speed">2&times;</button>
+          <button class="speed-btn" id="btn-speed-3" data-speed="3" title="Triple speed">3&times;</button>
+        </div>
+        <button class="call-wave-btn" id="btn-call-wave" title="Call the next wave early (Enter)">
+          <span>CALL WAVE</span>
+          <span class="call-wave-arrow" aria-hidden="true">&#9656;</span>
+        </button>
+      </div>
+
+      <!-- ═══════════ TOWER BUILD BAR ═══════════ -->
+      <nav id="build-bar" class="glass" aria-label="Tower build menu">
+        <div class="build-card" data-tower="pulse" data-hotkey="1" tabindex="0" role="button" aria-label="Pulse Turret">
+          <span class="hotkey-badge">1</span>
+          <span class="card-art art-pulse" aria-hidden="true">
+            <svg viewBox="0 0 56 56" width="46" height="46">
+              <circle cx="28" cy="34" r="13" fill="none" stroke="currentColor" stroke-width="2" opacity=".45"/>
+              <path d="M28 34V13" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+              <path d="M28 34h11" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" opacity=".8"/>
+              <circle cx="28" cy="34" r="4.5" fill="var(--bg)" stroke="currentColor" stroke-width="2.5"/>
+              <path d="M18 48h20" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+            </svg>
+          </span>
+          <span class="card-name">PULSE TURRET</span>
+          <span class="card-meta">
+            <span class="card-cost" data-cost="pulse">&#9670; 50</span>
+            <span class="card-tag">RAPID</span>
+          </span>
+          <span class="card-stats" aria-hidden="true">
+            <span class="stat-bar"><i style="--w:35%"></i></span>
+            <span class="stat-bar"><i style="--w:92%"></i></span>
+            <span class="stat-bar"><i style="--w:55%"></i></span>
+          </span>
+        </div>
+
+        <div class="build-card" data-tower="nova" data-hotkey="2" tabindex="0" role="button" aria-label="Nova Mortar">
+          <span class="hotkey-badge">2</span>
+          <span class="card-art art-nova" aria-hidden="true">
+            <svg viewBox="0 0 56 56" width="46" height="46">
+              <path d="M14 46h28" stroke="currentColor" stroke-width="4" stroke-linecap="round" opacity=".6"/>
+              <path d="M20 44 34 16" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
+              <circle cx="20" cy="44" r="7" fill="var(--bg)" stroke="currentColor" stroke-width="3"/>
+              <circle cx="36" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2.5" opacity=".9"/>
+            </svg>
+          </span>
+          <span class="card-name">NOVA MORTAR</span>
+          <span class="card-meta">
+            <span class="card-cost" data-cost="nova">&#9670; 140</span>
+            <span class="card-tag">ARTILLERY</span>
+          </span>
+          <span class="card-stats" aria-hidden="true">
+            <span class="stat-bar"><i style="--w:95%"></i></span>
+            <span class="stat-bar"><i style="--w:22%"></i></span>
+            <span class="stat-bar"><i style="--w:88%"></i></span>
+          </span>
+        </div>
+
+        <div class="build-card" data-tower="cryo" data-hotkey="3" tabindex="0" role="button" aria-label="Cryo Prism">
+          <span class="hotkey-badge">3</span>
+          <span class="card-art art-cryo" aria-hidden="true">
+            <svg viewBox="0 0 56 56" width="46" height="46">
+              <path d="M28 8 44 28 28 48 12 28Z" fill="none" stroke="currentColor" stroke-width="2.5"/>
+              <path d="M28 8v40M12 28h32" stroke="currentColor" stroke-width="1.5" opacity=".5"/>
+              <path d="M28 18 36 28 28 38 20 28Z" fill="currentColor" opacity=".35"/>
+              <circle cx="28" cy="28" r="3.5" fill="var(--bg)" stroke="currentColor" stroke-width="2"/>
+            </svg>
+          </span>
+          <span class="card-name">CRYO PRISM</span>
+          <span class="card-meta">
+            <span class="card-cost" data-cost="cryo">&#9670; 95</span>
+            <span class="card-tag">CONTROL</span>
+          </span>
+          <span class="card-stats" aria-hidden="true">
+            <span class="stat-bar"><i style="--w:28%"></i></span>
+            <span class="stat-bar"><i style="--w:52%"></i></span>
+            <span class="stat-bar"><i style="--w:66%"></i></span>
+          </span>
+        </div>
+      </nav>
+
+      <!-- ═══════════ BENCHMARK / STRESS DRAWER ═══════════ -->
+      <aside id="bench-drawer" data-open="false">
+        <button id="bench-toggle" class="drawer-tab" title="Toggle performance drawer (B)" aria-expanded="false">
+          <span class="tab-glyph" aria-hidden="true">&#9636;</span>
+          <span class="tab-text">PERF</span>
+        </button>
+        <div class="drawer-panel glass">
+          <div class="drawer-head">
+            <span class="drawer-title">PERFORMANCE &amp; BENCHMARK</span>
+            <span class="drawer-mode" id="drawer-mode">MODE 3 · FULL DOD</span>
+          </div>
+
+          <div class="telemetry-grid" id="telemetry-grid">
+            <div class="tele tele-fps"><span class="tele-label">FPS</span><span class="tele-value" id="tele-fps">60</span></div>
+            <div class="tele"><span class="tele-label">FRAME</span><span class="tele-value" id="tele-frame">16.7<i>ms</i></span></div>
+            <div class="tele"><span class="tele-label">P95</span><span class="tele-value" id="tele-p95">17.2<i>ms</i></span></div>
+            <div class="tele"><span class="tele-label">&gt;33MS</span><span class="tele-value" id="tele-slow">0.0<i>%</i></span></div>
+            <div class="tele"><span class="tele-label">HEAP</span><span class="tele-value" id="tele-heap">&mdash;</span></div>
+            <div class="tele"><span class="tele-label">DRAWS</span><span class="tele-value" id="tele-draws">0</span></div>
+            <div class="tele"><span class="tele-label">ENTITIES</span><span class="tele-value" id="tele-entities">0</span></div>
+            <div class="tele"><span class="tele-label">CULLED</span><span class="tele-value" id="tele-culled">0</span></div>
+          </div>
+
+          <canvas id="spark-canvas" width="300" height="52" aria-label="Frame time history"></canvas>
+
+          <div class="entity-rows" id="entity-rows">
+            <div class="erow"><span>ENEMIES</span><b id="cnt-enemies">0</b></div>
+            <div class="erow"><span>TOWERS</span><b id="cnt-towers">0</b></div>
+            <div class="erow"><span>PROJECTILES</span><b id="cnt-projectiles">0</b></div>
+            <div class="erow"><span>PARTICLES</span><b id="cnt-particles">0</b></div>
+          </div>
+
+          <div class="drawer-section">
+            <div class="section-label">OPTIMIZATION MODE</div>
+            <div class="mode-list" id="mode-list" role="radiogroup" aria-label="Optimization mode">
+              <button class="mode-btn" data-mode="0" role="radio"><b>0</b><span>Naive Baseline</span></button>
+              <button class="mode-btn" data-mode="1" role="radio"><b>1</b><span>+ Spatial Grid</span></button>
+              <button class="mode-btn" data-mode="2" role="radio"><b>2</b><span>+ SoA Pooling</span></button>
+              <button class="mode-btn is-active" data-mode="3" role="radio" aria-checked="true"><b>3</b><span>Full Batched DOD</span></button>
+            </div>
+            <div class="mode-desc" id="mode-desc">Single-path batched canvas &mdash; production mode.</div>
+          </div>
+
+          <div class="drawer-section">
+            <div class="section-label">STRESS TEST</div>
+            <div class="stress-row">
+              <button class="btn btn-danger" id="btn-stress" title="Spawn 5,000 enemies / 100 towers / 1,000 projectiles (S)">&#9889; 5K STRESS TEST</button>
+              <button class="btn btn-ghost" id="btn-clear" title="Clear all entities">CLEAR</button>
+            </div>
+          </div>
+
+          <div class="drawer-keys">
+            <kbd>Space</kbd> pause <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> towers <kbd>[</kbd><kbd>]</kbd> speed <kbd>B</kbd> drawer <kbd>S</kbd> stress
+          </div>
+        </div>
+      </aside>
+
+      <!-- ═══════════ MODALS ═══════════ -->
+      <div id="modal-layer" class="modal-layer" hidden>
+        <div class="modal glass" id="modal-victory" hidden>
+          <div class="modal-kicker">SECTOR SECURED</div>
+          <h2 class="modal-title title-victory">VICTORY</h2>
+          <p class="modal-sub">All 50 waves neutralized. The grid holds.</p>
+          <div class="modal-stats">
+            <div class="mstat"><span>SCORE</span><b id="victory-score">0</b></div>
+            <div class="mstat"><span>WAVES</span><b id="victory-waves">50</b></div>
+            <div class="mstat"><span>KILLS</span><b id="victory-kills">0</b></div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-primary" id="btn-restart-victory">RUN IT BACK</button>
+          </div>
+        </div>
+
+        <div class="modal glass" id="modal-defeat" hidden>
+          <div class="modal-kicker kicker-danger">CORE BREACHED</div>
+          <h2 class="modal-title title-defeat">GAME OVER</h2>
+          <p class="modal-sub">The swarm punched through the hull. Recalibrate.</p>
+          <div class="modal-stats">
+            <div class="mstat"><span>SCORE</span><b id="defeat-score">0</b></div>
+            <div class="mstat"><span>WAVE</span><b id="defeat-wave">1</b></div>
+            <div class="mstat"><span>KILLS</span><b id="defeat-kills">0</b></div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-primary" id="btn-restart-defeat">REBOOT SYSTEM</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

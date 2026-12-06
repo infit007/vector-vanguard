@@ -1,0 +1,11 @@
+{
+  "name": "vector-vanguard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cyberpunk tower defense engineered with Data-Oriented Design.",
+  "scripts": {
+    "start": "npx --yes serve . -l 5173",
+    "smoke": "node tools/smoke.mjs"
+  }
+}
