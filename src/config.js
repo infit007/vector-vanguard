@@ -257,11 +257,20 @@ export const OPTIMIZATION_MODES = [
   },
 ];
 
-/** Starting economy (Phase 3 owns the full balance pass). */
+/** Economy. */
 export const ECONOMY = {
   START_GOLD: 250,
   START_HEALTH: 20,
-  SELL_REFUND: 0.65,
+  SELL_REFUND: 0.7, // selling refunds 70% of invested credits
+};
+
+/** Tower upgrade rules (tiers 1–3). */
+export const UPGRADE = {
+  MAX_TIER: 3,
+  COST_FACTOR: 0.9, // cost = round(baseCost * COST_FACTOR * currentTier)
+  DMG_MUL: 1.6, // per-tier damage multiplier
+  RANGE_MUL: 1.14, // per-tier range multiplier
+  FIRE_MUL: 0.86, // per-tier cooldown multiplier (lower = faster)
 };
 
 export const MAX_WAVES = 50;

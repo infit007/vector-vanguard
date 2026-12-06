@@ -217,6 +217,7 @@ export class RenderSystem {
     if (game.rangePreview && game.rangePreview.active) {
       this._drawRangePreview(game);
     }
+    if (game.selectedTowerSlot >= 0) this._drawSelection(game);
   }
 
   _drawFlow() {
@@ -939,5 +940,67 @@ export class RenderSystem {
     ctx.globalAlpha = 1;
     ctx.restore();
     this.stats.draws += 4;
+  }
+
+  // ───────────────────── selected tower (Phase 3) ─────────────────────
+
+  /** Range ring + glow + tier ring for the inspected tower. */
+  _drawSelection(game) {
+    const slot = game.selectedTowerSlot;
+    const store = this.store;
+    if (slot < 0 || !store.kinds.tower.alive[slot]) return;
+    const ctx = this.ctx;
+    const cols = store.cols('tower');
+    const objs = store.objs('tower');
+    const t = cols ? null : objs[slot];
+    const x = cols ? cols.x[slot] : t.x;
+    const y = cols ? cols.y[slot] : t.y;
+    const range = cols ? cols.range[slot] : t.range;
+    const level = cols ? cols.level[slot] : t.level;
+    const type = cols ? cols.type[slot] : t.type;
+    const color = TOWER_TYPES[type].color;
+    const TAU = Math.PI * 2;
+
+    ctx.save();
+
+    // Glow sprite behind the selected base.
+    const glow = this._glow(color);
+    if (glow) {
+      ctx.globalAlpha = 0.75;
+      const g = 44;
+      ctx.drawImage(glow, x - g, y - g, g * 2, g * 2);
+      ctx.globalAlpha = 1;
+      this.stats.draws++;
+    }
+
+    // Range ring — filled + dashed animated stroke.
+    ctx.beginPath();
+    ctx.arc(x, y, range, 0, TAU);
+    ctx.fillStyle = 'rgba(0, 240, 255, 0.05)';
+    ctx.fill();
+    ctx.setLineDash([10, 10]);
+    ctx.lineDashOffset = -this.fxTime * 30;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    this.stats.draws += 2;
+
+    // Tier ring — `level` bright arc segments around the base.
+    const tierR = 22;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < level; i++) {
+      const a0 = -Math.PI / 2 + (i * TAU) / 3 - 0.6;
+      ctx.beginPath();
+      ctx.arc(x, y, tierR, a0, a0 + 1.2);
+      ctx.strokeStyle = i === level - 1 ? color : '#ffffff';
+      ctx.globalAlpha = i === level - 1 ? 1 : 0.55;
+      ctx.stroke();
+      this.stats.draws++;
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    this.stats.batches++;
   }
 }

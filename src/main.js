@@ -56,7 +56,9 @@ function callWave() {
   if (game.state !== 'playing' || game.stressActive) return;
   const count = game.callWave();
   if (count > 0) {
-    hud.showBanner(`WAVE ${String(game.wave).padStart(2, '0')}`, `${count} HOSTILES INBOUND`, 1900);
+    let sub = `${count} HOSTILES INBOUND`;
+    if (game.earlyBonus > 0) sub += ` · EARLY CALL +${game.earlyBonus} CR`;
+    hud.showBanner(`WAVE ${String(game.wave).padStart(2, '0')}`, sub, 1900);
   }
 }
 
@@ -69,6 +71,8 @@ function runStress() {
   );
   game.selectedTowerType = -1;
   hud.setTowerActive(-1);
+  game.deselectTower();
+  hud.hideInspector();
   game.rangePreview.active = false;
   document.getElementById('btn-call-wave').disabled = true;
 }
@@ -98,6 +102,8 @@ function restart() {
   hud.setPaused(false);
   hud.setTowerActive(-1);
   game.selectedTowerType = -1;
+  game.deselectTower();
+  hud.hideInspector();
   game.rangePreview.active = false;
   hud.showBanner('SYSTEM REBOOT', 'DEFENSE GRID ONLINE', 1600);
 }
@@ -112,6 +118,21 @@ const hud = new HUD({
     refreshPreview();
   },
   onRestart: restart,
+  onUpgrade: () => {
+    const info = game.upgradeTower();
+    if (info) hud.showInspector(info);
+  },
+  onSell: () => {
+    const refund = game.sellTower();
+    if (refund !== null) {
+      hud.hideInspector();
+      hud.showBanner('SOLD', `+${refund} CREDITS REFUNDED`, 1000);
+    }
+  },
+  onDeselect: () => {
+    game.deselectTower();
+    hud.hideInspector();
+  },
 });
 
 const drawer = new BenchmarkDrawer({
@@ -142,6 +163,10 @@ const loop = new GameLoop({
       fps: loop.fps,
     });
     hud.setAffordability(game.gold);
+
+    // Tower inspector (Phase 3) — diffed DOM writes.
+    if (game.selectedTowerSlot >= 0) hud.showInspector(game.towerInfo(game.selectedTowerSlot));
+    else hud.hideInspector();
 
     const now = performance.now();
     hud.tick(now);
@@ -201,7 +226,13 @@ canvas.addEventListener('click', (e) => {
   if (game.state !== 'playing') return;
   viewport.clientToWorld(e.clientX, e.clientY, worldPos);
   const t = effectivePreviewType();
-  if (t < 0) return;
+  if (t < 0) {
+    // Inspection mode: click a placed tower to select it, empty space deselects.
+    game.selectTowerAt(worldPos.x, worldPos.y);
+    if (game.selectedTowerSlot >= 0) hud.showInspector(game.towerInfo(game.selectedTowerSlot));
+    else hud.hideInspector();
+    return;
+  }
   if (game.tryPlaceTower(t, worldPos.x, worldPos.y)) {
     hud.showBanner('DEPLOYED', TOWER_TYPES[t].name.toUpperCase(), 900);
     refreshPreview();
@@ -214,6 +245,8 @@ canvas.addEventListener('contextmenu', (e) => {
   state.hoverType = -1;
   hud.setTowerActive(-1);
   game.rangePreview.active = false;
+  game.deselectTower();
+  hud.hideInspector();
 });
 
 // ─────────────────────────── keyboard ───────────────────────────
@@ -260,6 +293,8 @@ window.addEventListener('keydown', (e) => {
       state.hoverType = -1;
       hud.setTowerActive(-1);
       game.rangePreview.active = false;
+      game.deselectTower();
+      hud.hideInspector();
       break;
     case 'KeyR':
       if (game.state !== 'playing') restart();

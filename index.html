@@ -143,6 +143,20 @@
         </div>
       </nav>
 
+      <!-- ═══════════ TOWER INSPECTOR (Phase 3) ═══════════ -->
+      <div id="tower-inspector" class="glass" hidden>
+        <span class="insp-swatch" id="insp-swatch" aria-hidden="true"></span>
+        <span class="insp-id">
+          <span class="insp-name" id="insp-name">PULSE TURRET</span>
+          <span class="insp-tier" id="insp-tier">TIER 1</span>
+        </span>
+        <span class="insp-stat"><span class="insp-label">DPS</span><b id="insp-dps">54</b></span>
+        <span class="insp-stat"><span class="insp-label">RANGE</span><b id="insp-range">168</b></span>
+        <button class="btn btn-primary insp-btn" id="btn-upgrade" title="Upgrade one tier">UPGRADE <span id="insp-cost">&#9670; 45</span></button>
+        <button class="btn btn-ghost insp-btn" id="btn-sell" title="Sell for 70% of invested credits">SELL <span id="insp-refund">&#9670; 35</span></button>
+        <button class="ctl-btn insp-close" id="btn-deselect" title="Deselect (Esc)" aria-label="Deselect tower">&#10005;</button>
+      </div>
+
       <!-- ═══════════ BENCHMARK / STRESS DRAWER ═══════════ -->
       <aside id="bench-drawer" data-open="false">
         <button id="bench-toggle" class="drawer-tab" title="Toggle performance drawer (B)" aria-expanded="false">

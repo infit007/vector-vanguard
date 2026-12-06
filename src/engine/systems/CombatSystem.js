@@ -149,6 +149,21 @@ export class CombatSystem {
     const tType = tCols ? tCols.type[tSlot] : tObjs[tSlot].type;
     const def = this.towerTypes[tType];
 
+    // Live tower stats — upgrades scale damage/splash/slow per tier.
+    let damage, splash, slowFactor, slowDuration;
+    if (tCols) {
+      damage = tCols.damage[tSlot];
+      splash = tCols.splash[tSlot];
+      slowFactor = tCols.slowFactor[tSlot];
+      slowDuration = tCols.slowDuration[tSlot];
+    } else {
+      const t = tObjs[tSlot];
+      damage = t.damage;
+      splash = t.splash;
+      slowFactor = t.slowFactor;
+      slowDuration = t.slowDuration;
+    }
+
     const pSlot = store.spawn('projectile');
     if (pSlot === -1) return; // pool full — drop the shot
     this.shotsFired++;
@@ -167,11 +182,11 @@ export class CombatSystem {
       pCols.vx[pSlot] = dx * inv * speed;
       pCols.vy[pSlot] = dy * inv * speed;
       pCols.speed[pSlot] = speed;
-      pCols.damage[pSlot] = def.damage;
-      pCols.splash[pSlot] = def.splash;
+      pCols.damage[pSlot] = damage;
+      pCols.splash[pSlot] = splash;
       pCols.life[pSlot] = 2.4;
-      pCols.slowFactor[pSlot] = def.slowFactor;
-      pCols.slowDuration[pSlot] = def.slowDuration;
+      pCols.slowFactor[pSlot] = slowFactor;
+      pCols.slowDuration[pSlot] = slowDuration;
       pCols.type[pSlot] = tType;
       pCols.ownerType[pSlot] = tType;
       pCols.targetSlot[pSlot] = eSlot;
@@ -182,11 +197,11 @@ export class CombatSystem {
       p.vx = dx * inv * speed;
       p.vy = dy * inv * speed;
       p.speed = speed;
-      p.damage = def.damage;
-      p.splash = def.splash;
+      p.damage = damage;
+      p.splash = splash;
       p.life = 2.4;
-      p.slowFactor = def.slowFactor;
-      p.slowDuration = def.slowDuration;
+      p.slowFactor = slowFactor;
+      p.slowDuration = slowDuration;
       p.type = tType;
       p.ownerType = tType;
       p.targetSlot = eSlot;

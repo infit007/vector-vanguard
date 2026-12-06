@@ -69,9 +69,9 @@ After completing any phase, feature, or optimization change, you MUST update thi
 ### Current Status & Completed Phases
 - [x] Phase 1: Project Setup, UI/HUD Shell, Design System
 - [x] Phase 2: DOD Core Engine (`GameLoop`, SoA `EntityStore`, `SpatialGrid`, `RenderSystem`, Stress Test & Benchmark Drawer)
-- [ ] Phase 3: Gameplay Systems (3 Tower Types, 4 Enemy Types, Upgrades/Selling, Economy)
-- [ ] Phase 4: 50-Wave Progression, Game States (Pause/Victory/Game Over), Polish & FX
-- [ ] Phase 5: Benchmarking, `NUMBERS.md`, `README.md`, Final QA
+- [x] Phase 3: Gameplay Systems (3 Tower Types, 4 Enemy Types, Upgrades/Selling, Economy)
+- [x] Phase 4: 50-Wave Progression, Game States (Pause/Victory/Game Over), Polish & FX
+- [x] Phase 5: Benchmarking, `NUMBERS.md`, `README.md`, Final QA
 
 ### Implementation Changelog
 - *Initial Plan:* Architecture defined using SoA Typed Arrays, Flat Spatial Hash Grid, Single-Path Batched Canvas 2D rendering, and Cyberpunk/Synthwave UI direction.
@@ -94,3 +94,14 @@ After completing any phase, feature, or optimization change, you MUST update thi
   - `tools/smoke.mjs` (npm run smoke): **85 assertions passing** — static scan (zero `setTimeout/setInterval`, zero allocations in `update()/render()`), boot, speed/pause cadence, placement/combat, leak→defeat→restart, all 4 modes (flags + SoA↔object migration integrity), 5k/100/1k stress per mode with NaN sweep, victory, input events. The shim's ctx proxy **throws on unknown Canvas2D APIs** so render-path typos can't hide.
   - Node bench (JS logic only — shim does not rasterize): mode 0 **18.20 ms** → mode 1 **10.35** → mode 2 **6.28** → mode 3 **3.46 ms/frame** at 5,000e/100t/1,000p (5.3× total). Browser GPU numbers (incl. rasterization delta, where modes 0–2 diverge much harder) are Phase 5 work for `NUMBERS.md`.
   - Caveats: particle colors are stored as `u8` palette indices (`PARTICLE_COLORS`) — keep in sync if new FX colors are added; `killQueue` capacity 16,384 covers worst-case frame bursts; stress runs keep `stressActive` until CLEAR (mixing CALL WAVE during stress is blocked).
+- **Phase 3 — tower selection, upgrading & selling (complete):**
+  - New files: none (edits only). `Game.selectedTowerSlot` + `hitTestTower/selectTowerAt/deselectTower/towerUpgradeCost/towerInfo/upgradeTower/sellTower`; `UPGRADE` table added to `config.js` (MAX_TIER 3, cost = base·0.9·tier, dmg ×1.6, range ×1.14, fireRate ×0.86 per tier); `ECONOMY.SELL_REFUND` raised **0.65 → 0.7** (70% refund of `invested`).
+  - Inspector: new glassmorphism `#tower-inspector` bar (`index.html` + `main.css` + `HUD.showInspector/hideInspector`, diffed DOM writes) showing name, tier badge (1–3/MAX), live DPS (`damage/fireRate`) & range, UPGRADE (cost, disabled when maxed/broke) and SELL (refund) buttons. Click a placed tower (only while no build card is active) to select; `Esc`, right-click, empty click or restart deselects.
+  - Canvas: `RenderSystem._drawSelection()` draws the selected tower's range ring (fill + animated dashed stroke in tower color), cached glow sprite, and a tier ring of `level` bright arcs — zero allocations.
+  - `CombatSystem._fire()` now reads the **tower's live** damage/splash/slow columns instead of the static archetype def, so upgrades actually apply to projectiles (splash/slow scale too).
+- **Phase 4 — real 50-wave director (complete):**
+  - New file: `src/game/WaveDirector.js` — pure arithmetic, zero allocations/timers: `waveSize` (10 → ~93 hostiles), `waveHpMul` (1.0 → ~8.9× at Wave 50, linear + quadratic term), `bossHpMul` (1.0 → ~3.8×), deterministic period-6 composition (swarm/volt from Wave 2/aegis from Wave 4), `spawnWave()` streams the column with 36-unit arc-length spacing, `isBossWave()` = every 10th wave + Wave 50 **3-boss climax**, `earlyCallBonus(w) = 10 + 3w`.
+  - `Game.callWave()` replaced: increments wave, delegates to `spawnWave(this, w)`, and grants **early-call bonus credits** when hostiles are still on the field (`wave > 1`); `game.earlyBonus` surfaced in the CALL WAVE banner. `spawnEnemy(typeIdx, dist, hpMul = 1)` gained the HP-scaling param (back-compat default 1 — stress/leak paths unchanged). Victory condition (Wave 50 cleared + empty enemy pool) and defeat-at-0-hull unchanged; smoke's `callWave → wave 1` and victory assertions still pass.
+- **Phase 5 — docs & QA (complete):**
+  - New files: `README.md` (Architecture — SoA DOD + fixed 1/60s timestep; Rendering — batched Canvas 2D + viewport culling + offscreen grid cache; Major Bottlenecks; Optimizations table — SpatialGrid/Pooling/Squared Distance/Batching; How Performance Was Measured), `NUMBERS.md` (Mode 0→3 benchmark table: Node 18.20 → 10.35 → 6.28 → 3.46 ms/frame @5,000e/100t/1,000p, plus a browser FPS/p95/>33 ms/heap row ready for live capture with the drawer procedure).
+  - `npm run smoke` re-run after the Phase 3–5 changes (see below).

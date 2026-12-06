@@ -47,6 +47,19 @@ export class HUD {
     this.modalDefeat = $('modal-defeat');
     this._modalShown = false;
 
+    // Tower inspector (Phase 3)
+    this.inspector = $('tower-inspector');
+    this.inspSwatch = $('insp-swatch');
+    this.inspName = $('insp-name');
+    this.inspTier = $('insp-tier');
+    this.inspDps = $('insp-dps');
+    this.inspRange = $('insp-range');
+    this.inspCost = $('insp-cost');
+    this.inspRefund = $('insp-refund');
+    this.btnUpgrade = $('btn-upgrade');
+    this.btnSell = $('btn-sell');
+    this._inspKey = '';
+
     // Damage flash bookkeeping
     this._hullFlashUntil = 0;
 
@@ -82,6 +95,56 @@ export class HUD {
 
     this.$('btn-restart-victory')?.addEventListener('click', () => h.onRestart?.());
     this.$('btn-restart-defeat')?.addEventListener('click', () => h.onRestart?.());
+
+    // Tower inspector actions
+    this.btnUpgrade?.addEventListener('click', () => h.onUpgrade?.());
+    this.btnSell?.addEventListener('click', () => h.onSell?.());
+    this.$('btn-deselect')?.addEventListener('click', () => h.onDeselect?.());
+  }
+
+  // ───────────────────────── tower inspector ─────────────────────────
+
+  /** Render the inspector for `info` (Game.towerInfo) — diffed writes. */
+  showInspector(info) {
+    if (!this.inspector || !info) return;
+    if (this.inspector.hidden) {
+      this.inspector.hidden = false;
+      this._inspKey = '';
+    }
+    const key =
+      info.slot + '|' + info.level + '|' + Math.round(info.dps) + '|' +
+      Math.round(info.range) + '|' + info.upgradeCost + '|' +
+      (info.canUpgrade ? 1 : 0) + '|' + info.sellValue;
+    if (key === this._inspKey) return;
+    this._inspKey = key;
+
+    if (this.inspName) this.inspName.textContent = info.name.toUpperCase();
+    if (this.inspTier) {
+      this.inspTier.textContent = info.maxed ? 'TIER ' + info.level + ' · MAX' : 'TIER ' + info.level;
+      this.inspTier.classList.toggle('is-max', info.maxed);
+    }
+    if (this.inspDps) this.inspDps.textContent = String(Math.round(info.dps));
+    if (this.inspRange) this.inspRange.textContent = String(Math.round(info.range));
+    if (this.inspCost) {
+      this.inspCost.innerHTML = info.maxed ? 'MAX' : '&#9670; ' + info.upgradeCost;
+    }
+    if (this.inspRefund) this.inspRefund.innerHTML = '&#9670; ' + info.sellValue;
+    if (this.btnUpgrade) {
+      this.btnUpgrade.disabled = info.maxed || !info.canUpgrade;
+      this.btnUpgrade.title = info.maxed
+        ? 'Maximum tier reached'
+        : info.canUpgrade
+          ? 'Upgrade one tier'
+          : 'Not enough credits';
+    }
+    if (this.inspSwatch) this.inspSwatch.style.setProperty('--insp-color', info.color);
+  }
+
+  hideInspector() {
+    if (this.inspector && !this.inspector.hidden) {
+      this.inspector.hidden = true;
+      this._inspKey = '';
+    }
   }
 
   // ───────────────────────── stats ─────────────────────────

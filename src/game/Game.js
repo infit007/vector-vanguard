@@ -8,8 +8,10 @@ import {
   CAPACITY,
   PATH_NORMALIZED,
   STRESS,
+  UPGRADE,
   pickStressType,
 } from '../config.js';
+import { spawnWave, earlyCallBonus } from './WaveDirector.js';
 import { EntityStore } from '../engine/EntityStore.js';
 import { SpatialGrid } from '../engine/SpatialGrid.js';
 import { PathField } from '../engine/PathField.js';
@@ -66,8 +68,10 @@ export class Game {
 
     // ── Interaction state ──
     this._view = null;
-    this.selectedTowerType = -1; // index into TOWER_TYPES
+    this.selectedTowerType = -1; // index into TOWER_TYPES (build mode)
+    this.selectedTowerSlot = -1; // placed tower under inspection (Phase 3)
     this.rangePreview = { active: false, x: 0, y: 0, r: 0, valid: false, snap: null };
+    this.earlyBonus = 0; // credits granted by the last early wave call
 
     // ── Hooks consumed by the HUD ──
     this.onHullChanged = null; // (health) => void
@@ -95,8 +99,8 @@ export class Game {
     // so the benchmark always measures the same load.
     if (this.stressActive) this._topUpStress();
 
-    // Victory: final wave cleared (Phase 4 extends this with the full
-    // 50-wave director — the condition itself lives here).
+    // Victory: Wave 50 cleared (WaveDirector spawned the climax;
+    // once the last hostile drops the run is won).
     if (
       !this.stressActive &&
       this.wave >= MAX_WAVES &&
@@ -157,12 +161,14 @@ export class Game {
 
   /**
    * Spawn an enemy at an arc-length position along the path.
+   * @param {number} hpMul wave-scaled HP multiplier (WaveDirector)
    * @returns {boolean} false if the pool is exhausted
    */
-  spawnEnemy(typeIdx, dist) {
+  spawnEnemy(typeIdx, dist, hpMul = 1) {
     const slot = this.store.spawn('enemy');
     if (slot === -1) return false;
     const def = ENEMY_TYPES[typeIdx];
+    const hp = def.hp * hpMul;
     this.path.sample(dist, scratchSample);
 
     const cols = this.store.cols('enemy');
@@ -171,8 +177,8 @@ export class Game {
       cols.y[slot] = scratchSample.y;
       cols.dist[slot] = dist;
       cols.speed[slot] = def.speed;
-      cols.hp[slot] = def.hp;
-      cols.maxHp[slot] = def.hp;
+      cols.hp[slot] = hp;
+      cols.maxHp[slot] = hp;
       cols.slowTimer[slot] = 0;
       cols.slowMul[slot] = 1;
       cols.radius[slot] = def.radius;
@@ -188,8 +194,8 @@ export class Game {
       e.y = scratchSample.y;
       e.dist = dist;
       e.speed = def.speed;
-      e.hp = def.hp;
-      e.maxHp = def.hp;
+      e.hp = hp;
+      e.maxHp = hp;
       e.slowTimer = 0;
       e.slowMul = 1;
       e.radius = def.radius;
@@ -342,6 +348,117 @@ export class Game {
     pv.snap = null; // grid snapping arrives with Phase 3 placement
   }
 
+  // ─────────────── tower selection / upgrade / sell (Phase 3) ───────────────
+
+  /** Squared-distance hit test against placed towers. */
+  hitTestTower(x, y) {
+    const kind = this.store.kinds.tower;
+    const cols = this.store.cols('tower');
+    const objs = this.store.objs('tower');
+    const r = 20;
+    const rSq = r * r;
+    for (let i = 0; i < kind.size; i++) {
+      const s = kind.active[i];
+      if (!kind.alive[s]) continue;
+      const dx = (cols ? cols.x[s] : objs[s].x) - x;
+      const dy = (cols ? cols.y[s] : objs[s].y) - y;
+      if (dx * dx + dy * dy <= rSq) return s;
+    }
+    return -1;
+  }
+
+  /** Select the tower under (x,y); −1/empty space deselects. */
+  selectTowerAt(x, y) {
+    this.selectedTowerSlot = this.hitTestTower(x, y);
+    return this.selectedTowerSlot;
+  }
+
+  deselectTower() {
+    this.selectedTowerSlot = -1;
+  }
+
+  /** Upgrade cost for a tower slot, or −1 when maxed. */
+  towerUpgradeCost(slot) {
+    const k = this.store.kinds.tower;
+    if (slot < 0 || !k.alive[slot]) return -1;
+    const cols = this.store.cols('tower');
+    const objs = this.store.objs('tower');
+    const level = cols ? cols.level[slot] : objs[slot].level;
+    if (level >= UPGRADE.MAX_TIER) return -1;
+    const type = cols ? cols.type[slot] : objs[slot].type;
+    return Math.round(TOWER_TYPES[type].cost * UPGRADE.COST_FACTOR * level);
+  }
+
+  /** Snapshot of a placed tower for the inspector bar (no alloc in loop). */
+  towerInfo(slot) {
+    const k = this.store.kinds.tower;
+    if (slot < 0 || !k.alive[slot]) return null;
+    const cols = this.store.cols('tower');
+    const objs = this.store.objs('tower');
+    const t = cols ? null : objs[slot];
+    const type = cols ? cols.type[slot] : t.type;
+    const level = cols ? cols.level[slot] : t.level;
+    const damage = cols ? cols.damage[slot] : t.damage;
+    const range = cols ? cols.range[slot] : t.range;
+    const fireRate = cols ? cols.fireRate[slot] : t.fireRate;
+    const invested = cols ? cols.invested[slot] : t.invested;
+    const cost = this.towerUpgradeCost(slot);
+    return {
+      slot,
+      type,
+      name: TOWER_TYPES[type].name,
+      color: TOWER_TYPES[type].color,
+      level,
+      maxed: cost < 0,
+      dps: damage / fireRate,
+      range,
+      upgradeCost: cost,
+      canUpgrade: cost > 0 && this.gold >= cost,
+      sellValue: Math.floor(invested * ECONOMY.SELL_REFUND),
+    };
+  }
+
+  /** Upgrade the selected tower one tier (max 3). @returns info|null */
+  upgradeTower() {
+    const slot = this.selectedTowerSlot;
+    if (slot < 0 || !this.store.kinds.tower.alive[slot]) return null;
+    const cost = this.towerUpgradeCost(slot);
+    if (cost < 0 || this.gold < cost) return null;
+    this.gold -= cost;
+
+    const cols = this.store.cols('tower');
+    if (cols) {
+      cols.level[slot] += 1;
+      cols.damage[slot] *= UPGRADE.DMG_MUL;
+      cols.range[slot] *= UPGRADE.RANGE_MUL;
+      cols.fireRate[slot] *= UPGRADE.FIRE_MUL;
+      cols.invested[slot] += cost;
+    } else {
+      const t = this.store.objs('tower')[slot];
+      t.level += 1;
+      t.damage *= UPGRADE.DMG_MUL;
+      t.range *= UPGRADE.RANGE_MUL;
+      t.fireRate *= UPGRADE.FIRE_MUL;
+      t.invested += cost;
+    }
+    if (this.onEconomyChanged) this.onEconomyChanged(this.gold);
+    return this.towerInfo(slot);
+  }
+
+  /** Sell the selected tower for 70% of invested credits. @returns refund|null */
+  sellTower() {
+    const slot = this.selectedTowerSlot;
+    if (slot < 0 || !this.store.kinds.tower.alive[slot]) return null;
+    const cols = this.store.cols('tower');
+    const invested = cols ? cols.invested[slot] : this.store.objs('tower')[slot].invested;
+    const refund = Math.floor(invested * ECONOMY.SELL_REFUND);
+    this.gold += refund;
+    this.store.requestKill('tower', slot); // frees the build slot
+    this.selectedTowerSlot = -1;
+    if (this.onEconomyChanged) this.onEconomyChanged(this.gold);
+    return refund;
+  }
+
   // ───────────────────────── combat callbacks ─────────────────────────
 
   /** Wire once at construction: economy scoring + hull damage. */
@@ -423,28 +540,28 @@ export class Game {
     }
   }
 
-  // ───────────────────────── wave stub (Phase 4 replaces) ─────────────────────────
+  // ───────────────────────── wave director (Phase 4) ─────────────────────────
 
   /**
-   * Minimal wave director placeholder: streams a formation onto the
-   * path. Phase 4 swaps this for the full 50-wave progression with
-   * milestone bosses and early-call bonuses.
+   * Advance to the next wave and stream its full composition onto the
+   * path. Delegates all count/HP/type scaling to WaveDirector (pure
+   * math, zero allocations, zero timers). Calling while hostiles are
+   * still on the field is an *early call* and grants bonus credits.
+   * @returns {number} hostiles spawned
    */
   callWave() {
-    if (this.state !== 'playing') return 0;
+    if (this.state !== 'playing' || this.stressActive) return 0;
+    const hostiles = this.store.count('enemy');
     this.wave++;
-    const w = this.wave;
-    const count = Math.min(60, 12 + w * 3);
-    const tankEvery = w >= 3 ? 5 : Infinity;
-    const speedEvery = w >= 2 ? 3 : Infinity;
-    for (let i = 0; i < count; i++) {
-      let typeIdx = 0;
-      if (w >= 10 && i === count - 1) typeIdx = 3; // boss flavor
-      else if (i % tankEvery === 0 && w >= 3) typeIdx = 2;
-      else if (i % speedEvery === 0 && w >= 2) typeIdx = 1;
-      this.spawnEnemy(typeIdx, -i * 30 - 10);
+    const spawned = spawnWave(this, this.wave);
+
+    this.earlyBonus = 0;
+    if (hostiles > 0 && this.wave > 1) {
+      this.earlyBonus = earlyCallBonus(this.wave);
+      this.gold += this.earlyBonus;
+      if (this.onEconomyChanged) this.onEconomyChanged(this.gold);
     }
-    return count;
+    return spawned;
   }
 
   // ───────────────────────── lifecycle ─────────────────────────
@@ -459,6 +576,7 @@ export class Game {
     this.state = 'playing';
     this.stressActive = false;
     this.selectedTowerType = -1;
+    this.selectedTowerSlot = -1;
     this.rangePreview.active = false;
     if (this.onEconomyChanged) this.onEconomyChanged(this.gold);
     if (this.onHullChanged) this.onHullChanged(this.health);
